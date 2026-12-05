@@ -32,10 +32,14 @@ LOCAL_UID ?= 1000
 LOCAL_GID ?= 1000
 CONTAINER_USER ?= $(LOCAL_UID):$(LOCAL_GID)
 endif
+
+# Shared cross-project port allocation (sibling workspace hub).
+-include ../../workspace/ports.mk
+
 IMG_API    = international-futebol-data
 IMG_WEB    = futebol-web
-PORT_API   = 7531
-PORT_WEB   = 7500
+PORT_API   = $(or $(INTERNACIONAL_FUTEBOL_PORT_API),7531)
+PORT_WEB   = $(or $(INTERNACIONAL_FUTEBOL_PORT_WEB),7500)
 PART      ?= patch
 
 -include .env
