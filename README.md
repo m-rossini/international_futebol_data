@@ -295,12 +295,25 @@ in previous-results and restarts only futebol-api after invalidating its
 precomputed and Elo caches. Neither images nor Compose configuration change.
 Expect a short API outage during cold startup on each changed host.
 
-Before activation, confirm futebol.service is running on boyz, the API is
-healthy on both hosts, and boyz can run the following with a verified SSH
-host key and noninteractive authentication.
+On boyz the enabled system futebol.service uses the drop-in
+`scripts/futebol-boyz.conf` installed as `futebol.service.d/30-internal.conf`.
+It waits for the boyz user manager (UID 1000 with lingering enabled), uses
+the internal Compose file without a pod and retains existing containers.
+After editing the drop-in, reload systemd and restart futebol.service.
+Verify the API and web container health and the LAN site on port 8080.
+
+Production runs a separate copy of `scripts/deploy-results.py` owned by
+marcos at `~/.ssh/futebol-results.py`. Keep this copy in sync when changing
+the receiver. The authorized_keys entry for the boyz public key begins with
+`restrict,command="/usr/bin/python3 -I ~/.ssh/futebol-results.py --production"`.
+The receiver accepts a read-only check or the latest release only. It
+independently checks the tag and archive checksum against GitHub.
+Removing the boyz-futebol-results entry revokes access.
+
+Confirm the production host key is pinned and run this check from boyz.
 
 ```sh
-ssh -oBatchMode=yes -oStrictHostKeyChecking=yes marcos@futebol.orbisplace.co.uk docker inspect --format '{{.State.Running}}' futebol-api
+ssh -oBatchMode=yes -oStrictHostKeyChecking=yes marcos@futebol.orbisplace.co.uk check-results
 ```
 
 After publishing the first data release, install from the application checkout

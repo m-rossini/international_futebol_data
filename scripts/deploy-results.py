@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -147,11 +146,43 @@ def download(url):
         return response.read(32_000_000)
 
 
-def deploy():
+def latest_tag():
     release = json.loads(download(REPO + "/releases/latest"))
     tag = release["tag_name"]
     if not re.fullmatch(r"data-[0-9a-f]{40}", tag):
         raise ValueError(f"Unexpected tag {tag}")
+    return tag
+
+
+def release_url(tag):
+    return (
+        f"https://github.com/m-rossini/international_results/releases/download/{tag}/"
+    )
+
+
+def check_payload(tag, payload):
+    checksum = download(release_url(tag) + "SHA256SUMS").decode().strip()
+    if checksum != hashlib.sha256(payload).hexdigest() + "  results.zip":
+        raise ValueError("Bad results checksum")
+
+
+def receive(command, stream):
+    if command == "check-results":
+        verify("docker")
+        print("Production results healthy")
+        return
+    if not re.fullmatch(r"deploy-results data-[0-9a-f]{40}", command):
+        sys.exit("Only results deployment is allowed")
+    tag = latest_tag()
+    if command != f"deploy-results {tag}":
+        sys.exit("Expected the latest results release")
+    payload = stream.read(32_000_001)
+    check_payload(tag, payload)
+    install("docker", payload)
+
+
+def deploy():
+    tag = latest_tag()
     deployed = ROOT / ".results-deployed"
     if (
         deployed.exists()
@@ -160,15 +191,11 @@ def deploy():
     ):
         print(f"Already deployed {tag}")
         return
-    url = f"https://github.com/m-rossini/international_results/releases/download/{tag}/"
-    checksum = download(url + "SHA256SUMS").decode().strip()
-    payload = download(url + "results.zip")
-    if checksum != hashlib.sha256(payload).hexdigest() + "  results.zip":
-        raise ValueError("Bad results checksum")
+    payload = download(release_url(tag) + "results.zip")
+    check_payload(tag, payload)
     print(f"Checking {tag} on boyz", flush=True)
     install("podman", payload)
     print(f"Checking {tag} on production", flush=True)
-    command = "python3 -c " + shlex.quote(Path(__file__).read_text()) + " --production"
     subprocess.run(
         [
             "ssh",
@@ -176,7 +203,7 @@ def deploy():
             "-oStrictHostKeyChecking=yes",
             "-oConnectTimeout=15",
             PROD,
-            command,
+            f"deploy-results {tag}",
         ],
         input=payload,
         check=True,
@@ -188,7 +215,7 @@ if __name__ == "__main__":
     with (ROOT / ".results-lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if sys.argv[1:] == ["--production"]:
-            install("docker", sys.stdin.buffer.read())
+            receive(os.environ.get("SSH_ORIGINAL_COMMAND", ""), sys.stdin.buffer)
         elif len(sys.argv) == 1:
             deploy()
         else:

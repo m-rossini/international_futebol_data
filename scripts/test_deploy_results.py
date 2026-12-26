@@ -18,6 +18,7 @@ class ResultsTest(unittest.TestCase):
         self.data.mkdir()
         module = runpy.run_path(str(Path(__file__).with_name("deploy-results.py")))
         self.deploy = module["deploy"]
+        self.receive = module["receive"]
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as archive:
             for name in module["FILES"]:
@@ -77,8 +78,23 @@ class ResultsTest(unittest.TestCase):
         self.commands.run.assert_called_once()
         self.assertEqual(self.commands.run.call_args.args[0][0], "ssh")
 
+    def test_restricted_production_key(self):
+        for command in ("", "id", "deploy-results data-" + "b" * 40):
+            with self.assertRaises(SystemExit):
+                self.receive(command, io.BytesIO(self.payload))
+        self.receive("check-results", io.BytesIO())
+        self.verify.assert_called_once_with("docker")
+        command = "deploy-results data-" + "a" * 40
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            self.receive(command, io.BytesIO(b"not from GitHub"))
+        self.commands.run.assert_not_called()
+        self.receive(command, io.BytesIO(self.payload))
+        self.assertEqual(
+            self.commands.run.call_args.args[0], ["docker", "restart", "futebol-api"]
+        )
+
     def test_checksum_failure_stops_before_changes(self):
-        self.download.side_effect = [self.fetch("latest"), b"bad", self.payload]
+        self.download.side_effect = [self.fetch("latest"), self.payload, b"bad"]
         with self.assertRaisesRegex(ValueError, "checksum"):
             self.deploy()
         self.commands.run.assert_not_called()
