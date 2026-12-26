@@ -1,0 +1,7 @@
+[Unit]
+Description=Update international results on boyz and production
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/futebol/scripts/deploy-results.py
+TimeoutStartSec=30min

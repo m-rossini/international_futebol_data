@@ -286,3 +286,55 @@ The workflow commits directly to `main` with the message `chore: bump version [s
 See individual READMEs for detailed development workflows:
 - [`api/README.md`](api/README.md)
 - [`web/README.md`](web/README.md)
+
+### Data-only releases
+
+The boyz user timer checks the public international_results release daily at 02:17 UTC.
+It verifies SHA-256, stages only the five CSVs, backs up the current files
+in previous-results and restarts only futebol-api after invalidating its
+precomputed and Elo caches. Neither images nor Compose configuration change.
+Expect a short API outage during cold startup on each changed host.
+
+On boyz the enabled system futebol.service uses the drop-in
+`scripts/futebol-boyz.conf` installed as `futebol.service.d/30-internal.conf`.
+It waits for the boyz user manager (UID 1000 with lingering enabled), uses
+the internal Compose file without a pod and retains existing containers.
+After editing the drop-in, reload systemd and restart futebol.service.
+Verify the API and web container health and the LAN site on port 8080.
+
+Production runs a separate copy of `scripts/deploy-results.py` owned by
+marcos at `~/.ssh/futebol-results.py`. Keep this copy in sync when changing
+the receiver. The authorized_keys entry for the boyz public key begins with
+`restrict,command="/usr/bin/python3 -I ~/.ssh/futebol-results.py --production"`.
+The receiver accepts a read-only check or the latest release only. It
+independently checks the tag and archive checksum against GitHub.
+Removing the boyz-futebol-results entry revokes access.
+
+Confirm the production host key is pinned and run this check from boyz.
+
+```sh
+ssh -oBatchMode=yes -oStrictHostKeyChecking=yes marcos@futebol.orbisplace.co.uk check-results
+```
+
+After publishing the first data release, install from the application checkout
+as boyz. Starting the service promotes data to both environments.
+
+```sh
+install -m 755 scripts/deploy-results.py /opt/futebol/scripts/
+mkdir -p ~/.config/systemd/user
+install -m 644 scripts/futebol-results.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user start futebol-results.service
+systemctl --user enable --now futebol-results.timer
+journalctl --user -u futebol-results.service -n 50
+```
+
+The job checks /health and compares /summary against the CSV count and
+latest date before promotion. A failed update restores the affected host.
+A pending marker triggers recovery on the next run after interruption.
+Production receives the same verified bytes over SSH only after dev passes.
+The local .results-deployed marker advances only after both hosts succeed.
+To pause promotions, stop the timer. To recover after a full stack deployment
+restores older CSVs, move that marker aside and start the service again.
+
+Run `python3 scripts/test_deploy_results.py` for isolated deployment tests.
