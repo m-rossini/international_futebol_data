@@ -2,7 +2,7 @@
 Description=Check for a new international results release
 
 [Timer]
-OnCalendar=hourly
+OnCalendar=*-*-* 02:17:00 UTC
 Persistent=true
 
 [Install]

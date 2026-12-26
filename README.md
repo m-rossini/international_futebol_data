@@ -289,7 +289,7 @@ See individual READMEs for detailed development workflows:
 
 ### Data-only releases
 
-The boyz user timer checks the public international_results release hourly.
+The boyz user timer checks the public international_results release daily at 02:17 UTC.
 It verifies SHA-256, stages only the five CSVs, backs up the current files
 in previous-results and restarts only futebol-api after invalidating its
 precomputed and Elo caches. Neither images nor Compose configuration change.
