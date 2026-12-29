@@ -18,7 +18,7 @@ async def simulate_match(
     team1: str = Query(..., description="First team name"),
     team2: str = Query(..., description="Second team name"),
     n_simulations: int = Query(
-        1200, ge=100, le=100000, description="Number of Monte Carlo simulations"
+        1200, ge=100, le=100_000_000, description="Number of Monte Carlo simulations"
     ),
     use_elo: bool = Query(
         False, description="Use ELO-based approximation instead of Dixon-Coles fit"
@@ -35,7 +35,7 @@ async def simulate_match(
 
     Query parameters:
     - ``team1``, ``team2``: team names (required)
-    - ``n_simulations``: Monte Carlo draws (default 1200, max 100000)
+    - ``n_simulations``: Monte Carlo draws (default 1200, max 100000000)
     - ``use_elo``: if true, use the faster ELO-based goal expectancy instead
       of fitting a Dixon–Coles attack/defence model
     - ``half_life_years``: time-decay half-life for the Dixon–Coles fit

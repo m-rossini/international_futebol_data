@@ -18,6 +18,7 @@ import type { HeadToHeadResult, BiggestWin, SimulationResult } from '@/lib/types
 const API = '/api/proxy';
 
 const DEFAULT_N_SIMS = 1200;
+const MAX_N_SIMS = 100000000;
 const LOCAL_STORAGE_KEY = 'football-h2h-sim';
 
 let cachedTeams: string[] | null = null;
@@ -104,7 +105,7 @@ export function HeadToHeadClient() {
     if (simsDraft === null) return;
     const parsed = Number(simsDraft);
     if (simsDraft.trim() !== '' && Number.isFinite(parsed)) {
-      setNSimulations(Math.min(100000, Math.max(100, Math.round(parsed))));
+      setNSimulations(Math.min(MAX_N_SIMS, Math.max(100, Math.round(parsed))));
     }
     setSimsDraft(null);
   }, [simsDraft]);
@@ -129,7 +130,14 @@ export function HeadToHeadClient() {
         const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
         if (!raw || cancelled) return;
         const prefs = JSON.parse(raw);
-        if (prefs.nSimulations) setNSimulations(prefs.nSimulations);
+        if (prefs.nSimulations) {
+          setNSimulations(
+            Math.min(
+              MAX_N_SIMS,
+              Math.max(100, Math.round(Number(prefs.nSimulations)) || DEFAULT_N_SIMS),
+            ),
+          );
+        }
       } catch {
         /* ignore */
       }
@@ -278,13 +286,40 @@ export function HeadToHeadClient() {
         const res = await fetch(url);
         const duration = performance.now() - t0;
         logApiCall('/simulate', duration, res.status, { team1, team2 });
-        const data: SimulationResult = await res.json();
+        type SimulationResponse = Omit<SimulationResult, 'error'> & {
+          error?: string | boolean | null;
+          message?: string;
+          detail?: string;
+        };
+        let data: SimulationResponse | null = null;
+        try {
+          data = (await res.json()) as SimulationResponse;
+        } catch {
+          data = null;
+        }
+        if (!res.ok || !data) {
+          const base =
+            (typeof data?.message === 'string' && data.message) ||
+            (typeof data?.detail === 'string' && data.detail) ||
+            (typeof data?.error === 'string' && data.error) ||
+            (res.status === 429 ? 'Rate limit exceeded' : `Simulation failed (HTTP ${res.status})`);
+          const retryAfter = res.headers?.get?.('retry-after');
+          const msg = res.status === 429 && retryAfter ? `${base} — retry in ${retryAfter}s` : base;
+          if (!cancelled) {
+            setSimError(msg);
+            setSimulation(null);
+            setSimLoading(false);
+          }
+          return;
+        }
         if (!cancelled) {
           if (data.error) {
-            setSimError(data.error || 'Simulation failed');
+            setSimError(
+              typeof data.error === 'string' ? data.error : data.message || 'Simulation failed',
+            );
             setSimulation(null);
           } else {
-            setSimulation(data);
+            setSimulation(data as SimulationResult);
             setLastRun({
               ms: duration,
               at: new Date(),
@@ -512,7 +547,7 @@ export function HeadToHeadClient() {
                     <input
                       type="number"
                       min={100}
-                      max={100000}
+                      max={MAX_N_SIMS}
                       step={100}
                       value={simsDraft ?? String(nSimulations)}
                       disabled={simLoading}
@@ -522,14 +557,14 @@ export function HeadToHeadClient() {
                         if (e.key === 'Enter') e.currentTarget.blur();
                       }}
                       aria-label="Number of simulations"
-                      className="w-20 px-3 py-2 border border-gray-300 rounded-lg text-sm text-center"
+                      className="w-32 px-3 py-2 border border-gray-300 rounded-lg text-sm text-center tabular-nums"
                     />
                     <button
                       onClick={() => {
                         setSimsDraft(null);
-                        setNSimulations(Math.min(100000, nSimulations + 100));
+                        setNSimulations(Math.min(MAX_N_SIMS, nSimulations + 100));
                       }}
-                      disabled={nSimulations >= 100000 || simLoading}
+                      disabled={nSimulations >= MAX_N_SIMS || simLoading}
                       className="px-3 py-2 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Plus size={16} />

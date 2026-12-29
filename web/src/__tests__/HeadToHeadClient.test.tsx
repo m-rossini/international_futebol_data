@@ -225,6 +225,33 @@ describe('HeadToHeadClient', () => {
     expect(input).toHaveValue(300);
   });
 
+  it('shows the rate limit message when the simulation returns 429', async () => {
+    mockSearchParams = new URLSearchParams('team1=Brazil&team2=Argentina');
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/filters')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(mockFilters) });
+      }
+      if (url.includes('/head_to_head')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(mockH2H) });
+      }
+      if (url.includes('/simulate')) {
+        return Promise.resolve({
+          ok: false,
+          status: 429,
+          headers: { get: (key: string) => (key.toLowerCase() === 'retry-after' ? '42' : null) },
+          json: () => Promise.resolve({ error: true, message: 'Rate limit exceeded' }),
+        });
+      }
+      return Promise.reject(new Error('Unknown URL'));
+    });
+
+    render(<HeadToHeadClient />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Rate limit exceeded — retry in 42s/)).toBeInTheDocument();
+    });
+  });
+
   it('clamps the simulation count to the allowed range on blur', async () => {
     mockSearchParams = new URLSearchParams('team1=Brazil&team2=Argentina');
     render(<HeadToHeadClient />);
@@ -234,8 +261,8 @@ describe('HeadToHeadClient', () => {
     fireEvent.blur(input);
     expect(input).toHaveValue(100);
 
-    fireEvent.change(input, { target: { value: '999999' } });
+    fireEvent.change(input, { target: { value: '200000000' } });
     fireEvent.blur(input);
-    expect(input).toHaveValue(100000);
+    expect(input).toHaveValue(100000000);
   });
 });

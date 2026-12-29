@@ -39,6 +39,7 @@ logger = get_logger("simulation")
 # ---------------------------------------------------------------------------
 
 MAX_GOALS = 10
+_SIM_CHUNK_SIZE = 1_000_000
 DEFAULT_HALF_LIFE_YEARS = 3.0
 DEFAULT_RIDGE = 1.0
 DEFAULT_N_SIMULATIONS = 1200
@@ -253,52 +254,50 @@ def _simulate_scores(
     Returns dict with team1_win, draw, team2_win probabilities and score
     distribution histogram.
     """
-    # Precompute Poisson CDFs for speed
-    max_k = MAX_GOALS
-    k_vals = np.arange(max_k + 1)
-    log_fact = gammaln(k_vals + 1.0)
-
+    # Process in bounded chunks so huge run counts stay within low memory.
     team1_wins = 0
-    draws = 0
     team2_wins = 0
     score_counts: dict[str, int] = {}
+    remaining = n_simulations
+    while remaining > 0:
+        chunk = min(remaining, _SIM_CHUNK_SIZE)
+        remaining -= chunk
 
-    for _ in range(n_simulations):
-        # Sample home goals
-        cdf_h = np.cumsum((lam_h**k_vals) * np.exp(-lam_h) / np.exp(log_fact))
-        g1 = int(k_vals[np.searchsorted(cdf_h, rng.random())])
-
-        # Sample away goals
-        cdf_a = np.cumsum((lam_a**k_vals) * np.exp(-lam_a) / np.exp(log_fact))
-        g2 = int(k_vals[np.searchsorted(cdf_a, rng.random())])
+        # Vectorised draws: rng.poisson has no MAX_GOALS cap, so high lambdas
+        # or millions of draws cannot hit an out-of-range inverse-CDF index.
+        g1 = rng.poisson(lam_h, size=chunk)
+        g2 = rng.poisson(lam_a, size=chunk)
 
         # Dixon–Coles adjustment (rejection sampling)
-        adjustment = 1.0
-        if g1 == 0 and g2 == 0:
-            adjustment = 1 - lam_h * lam_a * rho
-        elif g1 == 0 and g2 == 1:
-            adjustment = 1 + lam_h * rho
-        elif g1 == 1 and g2 == 0:
-            adjustment = 1 + lam_a * rho
-        elif g1 == 1 and g2 == 1:
-            adjustment = 1 - rho
+        adjustment = np.ones(chunk)
+        m00 = (g1 == 0) & (g2 == 0)
+        m01 = (g1 == 0) & (g2 == 1)
+        m10 = (g1 == 1) & (g2 == 0)
+        m11 = (g1 == 1) & (g2 == 1)
+        adjustment[m00] = 1 - lam_h * lam_a * rho
+        adjustment[m01] = 1 + lam_h * rho
+        adjustment[m10] = 1 + lam_a * rho
+        adjustment[m11] = 1 - rho
 
-        if rng.random() > adjustment:
-            cdf_h = np.cumsum((lam_h**k_vals) * np.exp(-lam_h) / np.exp(log_fact))
-            g1 = int(k_vals[np.searchsorted(cdf_h, rng.random())])
-            cdf_a = np.cumsum((lam_a**k_vals) * np.exp(-lam_a) / np.exp(log_fact))
-            g2 = int(k_vals[np.searchsorted(cdf_a, rng.random())])
+        reject = rng.random(chunk) > adjustment
+        n_reject = int(reject.sum())
+        if n_reject:
+            g1[reject] = rng.poisson(lam_h, size=n_reject)
+            g2[reject] = rng.poisson(lam_a, size=n_reject)
 
-        if g1 > g2:
-            team1_wins += 1
-        elif g1 < g2:
-            team2_wins += 1
-        else:
-            draws += 1
+        chunk_w1 = int(np.count_nonzero(g1 > g2))
+        chunk_w2 = int(np.count_nonzero(g1 < g2))
+        team1_wins += chunk_w1
+        team2_wins += chunk_w2
 
-        key = f"{g1}-{g2}"
-        score_counts[key] = score_counts.get(key, 0) + 1
+        stride = int(g2.max()) + 1
+        pairs = g1.astype(np.int64) * stride + g2
+        uniq, counts = np.unique(pairs, return_counts=True)
+        for code, count in zip(uniq, counts):
+            key = f"{int(code) // stride}-{int(code) % stride}"
+            score_counts[key] = score_counts.get(key, 0) + int(count)
 
+    draws = n_simulations - team1_wins - team2_wins
     total = n_simulations
     return {
         "team1_win": team1_wins / total,

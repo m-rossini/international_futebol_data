@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from football_stats.stats.simulation import (
     DEFAULT_N_SIMULATIONS,
@@ -72,6 +73,33 @@ def test_simulate_scores_basic():
 
     hist_total = sum(result["score_histogram"].values())
     assert abs(hist_total - 1.0) < 1e-10
+
+
+def test_simulate_scores_large_run_and_poisson_tail():
+    """1M draws work and high lambdas do not hit an out-of-range index."""
+    result = _simulate_scores(
+        2.2, 1.0, -0.038, n_simulations=1_000_000, rng=np.random.default_rng(42)
+    )
+
+    total = result["team1_win"] + result["draw"] + result["team2_win"]
+    assert abs(total - 1.0) < 1e-10
+    assert sum(result["score_histogram"].values()) == pytest.approx(1.0)
+    assert result["team1_win"] > result["team2_win"]
+
+
+def test_simulate_scores_chunked(monkeypatch):
+    """Large runs are split into bounded chunks without changing totals."""
+    import football_stats.stats.simulation as sim_mod
+
+    monkeypatch.setattr(sim_mod, "_SIM_CHUNK_SIZE", 10_000)
+    result = _simulate_scores(
+        1.5, 1.0, -0.038, n_simulations=25_000, rng=np.random.default_rng(42)
+    )
+
+    total = result["team1_win"] + result["draw"] + result["team2_win"]
+    assert abs(total - 1.0) < 1e-10
+    assert sum(result["score_histogram"].values()) == pytest.approx(1.0)
+    assert result["most_likely_score"]
 
 
 def test_simulate_scores_home_advantage():
