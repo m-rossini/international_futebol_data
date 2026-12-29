@@ -4,7 +4,11 @@
 REMOTE_RUNTIME = CONTAINER_RUNTIME='$(DOCKER_CMD)' bash scripts/container-runtime.sh
 REMOTE_COMPOSE = CONTAINER_COMPOSE='$(COMPOSE_CMD)' bash scripts/container-runtime.sh compose
 
-build:
+##@ Shared (env-agnostic, always local)
+
+.PHONY: build save publish-images release-images deploy-stack stop-stack
+
+build: ## build production images (slim, no dev tools)
 	@echo "Building production images…"
 	$(DOCKER) build -f api/Dockerfile --build-context releases=./releases --build-context infra=./infra --target production -t $(IMG_API_PROD) api/
 	$(DOCKER) build -f web/Dockerfile --target production -t $(IMG_WEB_PROD) web/ \
@@ -16,7 +20,7 @@ build:
 	@echo "Production images built:"
 	@$(DOCKER) images --format "table {{.Repository}}:{{.Tag}}\t{{.Size}}" | grep -E "$(IMG_API_PROD)|$(IMG_WEB_PROD)"
 
-save:
+save: ## save images to tarballs in /tmp/futebol-vps/
 	@echo "Saving images to $(STAGING)/…"
 	@mkdir -p $(STAGING)
 	$(DOCKER) save $(IMG_API_PROD) -o $(STAGING)/api.tar
@@ -24,7 +28,7 @@ save:
 	@echo "Saved:"
 	@ls -lh $(STAGING)/*.tar
 
-publish-images:
+publish-images: ## publish images, compose, nginx and data to HOST
 	@test -n "$(HOST)" || (echo "ERROR: HOST is not set." && exit 1)
 	@test -f "$(STAGING)/api.tar" || ($(MAKE) save)
 	@echo "Publishing to $(HOST):$(DEPLOY_DIR)…"
@@ -44,13 +48,13 @@ publish-images:
 	cat $(STAGING)/data.tar.gz | ssh $(HOST) "cat > $(DEPLOY_DIR)/tmp/data.tar.gz"
 	@echo "Published images, compose, nginx, env, scripts, dashboards, and data to $(HOST)"
 
-release-images:
+release-images: ## load published images on HOST via SSH
 	@test -n "$(HOST)" || (echo "ERROR: HOST is not set." && exit 1)
 	@echo "Loading images on $(HOST)…"
 	ssh $(HOST) "cd $(DEPLOY_DIR) && $(REMOTE_RUNTIME) load tmp/api.tar tmp/web.tar"
 	@echo "Images loaded"
 
-deploy-stack:
+deploy-stack: ## rolling restart on HOST
 	@test -n "$(HOST)" || (echo "ERROR: HOST is not set." && exit 1)
 	@echo "Deploying on $(HOST)…"
 	@echo "  1/5 Stopping old containers…"
@@ -76,7 +80,7 @@ deploy-stack:
 	ssh $(HOST) "rm -rf $(DEPLOY_DIR)/tmp"
 	@echo "Deploy complete"
 
-stop-stack:
+stop-stack: ## stop all services and remove volumes on HOST
 	@test -n "$(HOST)" || (echo "ERROR: HOST is not set." && exit 1)
 	@echo "Bringing down all services on $(HOST)…"
 	ssh $(HOST) "cd $(DEPLOY_DIR) && $(REMOTE_COMPOSE) down -v 2>/dev/null || true"
