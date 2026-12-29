@@ -32,18 +32,18 @@ from typing import Optional
 # --------------+---------------+---------+--------------------------------
 # static         | 30 r/s        | 60      | web pages and static assets
 # api            | 5 r/s         | 20      | general REST API endpoints
-# expensive      | 6 r/min       | 3       | /simulate, /conversation (LLM/MC)
+# expensive      | 6 r/min       | 3       | /conversation (LLM)
 QUOTAS: dict[str, dict[str, float]] = {
     "static": {"rate": 30.0, "burst": 60, "window": 1.0},
-    "api": {"rate": 5.0, "burst": 20, "window": 60.0},
+    "api": {"rate": 5.0, "burst": 20, "window": 1.0},
     "expensive": {"rate": 6.0 / 60.0, "burst": 3, "window": 60.0},
 }
 
 # IPs whose own traffic should never be throttled (loopback, docker bridge).
 EXEMPT_IPS: set[str] = {"127.0.0.1", "::1", "0.0.0.0"}
 
-# Path prefixes that count as "expensive" (LLM + Monte Carlo).
-EXPENSIVE_PREFIXES: tuple[str, ...] = ("/simulate", "/conversation")
+# Path prefixes that count as "expensive" (LLM conversation only).
+EXPENSIVE_PREFIXES: tuple[str, ...] = ("/conversation",)
 
 
 class RateLimitExceeded(Exception):
@@ -141,6 +141,7 @@ def group_for_path(path: str) -> str:
         "/summary",
         "/releases",
         "/reload",
+        "/simulate",
     }
     if path.startswith(api_prefixes) or path in exact_api:
         return "api"

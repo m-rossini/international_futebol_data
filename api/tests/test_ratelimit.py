@@ -32,7 +32,7 @@ def test_different_groups_are_independent():
 
 
 def test_expensive_prefix_group():
-    assert group_for_path("/simulate") == "expensive"
+    assert group_for_path("/simulate") == "api"
     assert group_for_path("/conversation") == "expensive"
     assert group_for_path("/team/Brazil") == "api"
     assert group_for_path("/tournament/World Cup") == "api"
