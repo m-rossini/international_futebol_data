@@ -141,12 +141,28 @@ def _sample_events():
                 "Brazil",
             ],
             "player_name": ["", "", "Messi", "Mbappe", "Neymar", "Kane", "Neymar"],
-            "type": ["Starting XI", "Starting XI", "Shot", "Shot", "Shot", "Shot", "Pass"],
+            "type": [
+                "Starting XI",
+                "Starting XI",
+                "Shot",
+                "Shot",
+                "Shot",
+                "Shot",
+                "Pass",
+            ],
             "minute": [0, 0, 10, 20, 30, 40, 50],
             "x": [None, None, 100.0, 95.0, 90.0, 88.0, 50.0],
             "y": [None, None, 40.0, 35.0, 30.0, 25.0, 20.0],
             "xg": [None, None, 0.5, 0.2, 0.4, 0.1, None],
-            "body_part": [None, None, "Left Foot", "Right Foot", "Right Foot", "Head", None],
+            "body_part": [
+                None,
+                None,
+                "Left Foot",
+                "Right Foot",
+                "Right Foot",
+                "Head",
+                None,
+            ],
             "outcome": [None, None, "Goal", "Saved", "Goal", "Blocked", None],
         }
     )
@@ -190,12 +206,29 @@ def test_shots_all_applies_filters():
     events, squads, results = _sample_events(), _sample_squads(), _sample_results()
 
     assert len(shots_all(events)) == 4
-    assert len(shots_all(events, FilterParams(tournaments=["FIFA World Cup"]), squads, results)) == 2
-    assert len(shots_all(events, FilterParams(teams=["Brazil"]), squads, results)) == 2
-    assert len(shots_all(events, FilterParams(countries=["England"]), squads, results)) == 2
-    assert len(shots_all(events, FilterParams(date_from="2022-12-15"), squads, results)) == 2
     assert (
-        len(shots_all(events, FilterParams(confederations=["CONMEBOL"]), squads, results))
+        len(
+            shots_all(
+                events, FilterParams(tournaments=["FIFA World Cup"]), squads, results
+            )
+        )
+        == 2
+    )
+    assert len(shots_all(events, FilterParams(teams=["Brazil"]), squads, results)) == 2
+    assert (
+        len(shots_all(events, FilterParams(countries=["England"]), squads, results))
+        == 2
+    )
+    assert (
+        len(shots_all(events, FilterParams(date_from="2022-12-15"), squads, results))
+        == 2
+    )
+    assert (
+        len(
+            shots_all(
+                events, FilterParams(confederations=["CONMEBOL"]), squads, results
+            )
+        )
         == 4
     )
 

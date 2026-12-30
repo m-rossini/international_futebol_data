@@ -188,9 +188,10 @@ def build_match_metadata(
                 row = result_by_key.get((d, teams))
                 if row is None:
                     continue
-                if goals_for(match_id, h) == row.home_score and goals_for(
-                    match_id, a
-                ) == row.away_score:
+                if (
+                    goals_for(match_id, h) == row.home_score
+                    and goals_for(match_id, a) == row.away_score
+                ):
                     matched.append(candidate)
             if len(matched) == 1:
                 tops = matched
