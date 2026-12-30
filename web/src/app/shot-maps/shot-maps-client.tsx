@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { FilterBar } from '@/components/shared/FilterBar';
 import { logApiCall } from '@/lib/observability';
 import type { ShotMapsEventsResponse, ShotMapsShot, ShotMapsShotsResponse } from '@/lib/types';
 
@@ -9,6 +11,15 @@ const API = '/api/proxy';
 // StatsBomb/Shot Maps pitch is 120 x 80, attacking towards x = 120.
 const PITCH_W = 120;
 const PITCH_H = 80;
+
+function buildQs(params: URLSearchParams): string {
+  const q = new URLSearchParams();
+  for (const key of ['teams', 'tournaments', 'countries', 'date_from', 'date_to']) {
+    const v = params.get(key);
+    if (v) q.set(key, v);
+  }
+  return q.toString();
+}
 
 interface Aggregate {
   totalShots: number;
@@ -19,6 +30,8 @@ interface Aggregate {
 }
 
 export function ShotMapsClient() {
+  const sp = useSearchParams();
+  const qs = useMemo(() => buildQs(sp), [sp]);
   const [coverage, setCoverage] = useState<ShotMapsEventsResponse | null>(null);
   const [shots, setShots] = useState<ShotMapsShot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,7 +46,7 @@ export function ShotMapsClient() {
       try {
         const [eventsRes, shotsRes] = await Promise.all([
           fetch(`${API}/shot-maps/events`),
-          fetch(`${API}/shot-maps/shots`),
+          fetch(`${API}/shot-maps/shots${qs ? `?${qs}` : ''}`),
         ]);
         logApiCall('/shot-maps/events', performance.now() - t0, eventsRes.status);
         if (!eventsRes.ok) throw new Error(`HTTP ${eventsRes.status}`);
@@ -61,7 +74,7 @@ export function ShotMapsClient() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [qs]);
 
   const stats: Aggregate = useMemo(() => {
     const totalShots = shots.length;
@@ -76,32 +89,36 @@ export function ShotMapsClient() {
     };
   }, [shots]);
 
-  if (loading) {
-    return (
-      <div className="p-4 md:p-8">
-        <h1 className="text-2xl font-bold text-gray-800 mb-4">Shot Maps</h1>
-        <p className="text-sm text-gray-400 mt-4">Loading...</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="p-4 md:p-8">
-        <h1 className="text-2xl font-bold text-gray-800 mb-4">Shot Maps</h1>
-        <p className="text-sm text-red-500 mt-4">Error: {error}</p>
-      </div>
-    );
-  }
-
-  const c = coverage!;
-
   return (
     <div className="p-4 md:p-8">
       <div className="flex items-center gap-2 mb-4">
         <h1 className="text-2xl font-bold text-gray-800">Shot Maps</h1>
       </div>
 
+      <FilterBar injectDefaults={false} />
+
+      {loading ? (
+        <p className="text-sm text-gray-400 mt-4">Loading...</p>
+      ) : error ? (
+        <p className="text-sm text-red-500 mt-4">Error: {error}</p>
+      ) : (
+        <ShotMapsContent coverage={coverage!} shots={shots} stats={stats} />
+      )}
+    </div>
+  );
+}
+
+function ShotMapsContent({
+  coverage: c,
+  shots,
+  stats,
+}: {
+  coverage: ShotMapsEventsResponse;
+  shots: ShotMapsShot[];
+  stats: Aggregate;
+}) {
+  return (
+    <>
       <div className="mb-6">
         <p className="text-sm text-gray-500">
           Event data from{' '}
@@ -166,14 +183,14 @@ export function ShotMapsClient() {
               </div>
             </div>
             <p className="text-sm text-gray-500 mb-4">
-              Every shot from the Shot Maps Open Data files. Circle size scales with xG and colour
-              marks goals. Attacking towards the right goal.
+              Shots from the Shot Maps Open Data files. Circle size scales with xG and colour marks
+              goals. Attacking towards the right goal.
             </p>
             <ShotMapPitch shots={shots} />
           </div>
         </>
       )}
-    </div>
+    </>
   );
 }
 
@@ -185,11 +202,46 @@ function ShotMapPitch({ shots }: { shots: ShotMapsShot[] }) {
 
   return (
     <svg
-      viewBox={`-4 -4 ${PITCH_W + 8} ${PITCH_H + 8}`}
+      viewBox={`-4 -8 ${PITCH_W + 8} ${PITCH_H + 16}`}
       className="w-full h-auto"
       role="img"
       aria-label={`Shot map with ${valid.length} shots`}
     >
+      <defs>
+        <marker
+          id="goal-direction-arrow"
+          viewBox="0 0 10 10"
+          refX="9"
+          refY="5"
+          markerWidth="5"
+          markerHeight="5"
+          orient="auto-start-reverse"
+        >
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#166534" />
+        </marker>
+      </defs>
+      <g aria-label="Attacking direction: left to right">
+        <text
+          x={PITCH_W - 22}
+          y="-3.2"
+          textAnchor="end"
+          fontSize="3.5"
+          fontWeight="600"
+          fill="#166534"
+        >
+          Attacking direction
+        </text>
+        <line
+          x1={PITCH_W - 19}
+          y1="-4.2"
+          x2={PITCH_W - 4}
+          y2="-4.2"
+          stroke="#166534"
+          strokeWidth="0.8"
+          markerEnd="url(#goal-direction-arrow)"
+          data-testid="goal-direction-arrow"
+        />
+      </g>
       <rect x="0" y="0" width={PITCH_W} height={PITCH_H} fill="#f0fdf4" stroke="#16a34a" />
       {/* halfway line + centre circle */}
       <line x1={PITCH_W / 2} y1="0" x2={PITCH_W / 2} y2={PITCH_H} stroke="#16a34a" />
