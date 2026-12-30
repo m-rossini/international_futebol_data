@@ -109,3 +109,28 @@ def match_has_events(events: pd.DataFrame, match_id: str) -> bool:
     if events is None or events.empty:
         return False
     return bool((events["match_id"].astype(str) == str(match_id)).any())
+
+
+def shots_all(events: pd.DataFrame) -> list[dict[str, Any]]:
+    """Return all shot events across every match, for an aggregate shot map."""
+    if events is None or events.empty:
+        return []
+    df = events[events["type"] == "Shot"] if "type" in events.columns else events
+    if df.empty:
+        return []
+    out = []
+    for _, r in df.iterrows():
+        out.append(
+            {
+                "match_id": r.get("match_id"),
+                "player_name": r.get("player_name"),
+                "team": r.get("team"),
+                "minute": r.get("minute"),
+                "x": r.get("x"),
+                "y": r.get("y"),
+                "xg": r.get("xg"),
+                "body_part": r.get("body_part"),
+                "outcome": r.get("outcome"),
+            }
+        )
+    return out

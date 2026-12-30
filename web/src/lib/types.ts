@@ -430,6 +430,7 @@ export interface SquadDetailResponse {
 }
 
 export interface ShotMapsShot {
+  match_id?: string | null;
   player_name: string | null;
   team: string | null;
   minute: number | null;

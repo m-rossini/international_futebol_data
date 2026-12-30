@@ -59,3 +59,24 @@ async def shot_maps_shots_endpoint(
     require_data()
     logger.debug("GET /shot_maps/shots/%s", match_id)
     return engine.shot_maps_shots(match_id, filters.inner)
+
+
+@router.get(
+    "/statsbomb/shots",
+    response_model=ShotMapsShotsResponse | ErrorResponse,
+)
+@router.get(
+    "/shot-maps/shots",
+    response_model=ShotMapsShotsResponse | ErrorResponse,
+)
+@router.get(
+    "/shot_maps/shots",
+    response_model=ShotMapsShotsResponse | ErrorResponse,
+)
+async def shot_maps_all_shots_endpoint(
+    filters: FilterParamsDep = Depends(),
+):
+    """All shot events across every match — aggregate shot map data."""
+    require_data()
+    logger.debug("GET /shot_maps/shots (all matches)")
+    return engine.shot_maps_all_shots(filters.inner)

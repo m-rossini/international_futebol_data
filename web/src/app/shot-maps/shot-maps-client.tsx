@@ -1,13 +1,26 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { logApiCall } from '@/lib/observability';
-import type { ShotMapsEventsResponse } from '@/lib/types';
+import type { ShotMapsEventsResponse, ShotMapsShot, ShotMapsShotsResponse } from '@/lib/types';
 
 const API = '/api/proxy';
 
+// StatsBomb/Shot Maps pitch is 120 x 80, attacking towards x = 120.
+const PITCH_W = 120;
+const PITCH_H = 80;
+
+interface Aggregate {
+  totalShots: number;
+  totalXg: number;
+  goals: number;
+  avgXg: number;
+  conversion: number;
+}
+
 export function ShotMapsClient() {
   const [coverage, setCoverage] = useState<ShotMapsEventsResponse | null>(null);
+  const [shots, setShots] = useState<ShotMapsShot[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,13 +31,21 @@ export function ShotMapsClient() {
       setLoading(true);
       const t0 = performance.now();
       try {
-        const res = await fetch(`${API}/shot-maps/events`);
-        const duration = performance.now() - t0;
-        logApiCall('/shot-maps/events', duration, res.status);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data: ShotMapsEventsResponse = await res.json();
+        const [eventsRes, shotsRes] = await Promise.all([
+          fetch(`${API}/shot-maps/events`),
+          fetch(`${API}/shot-maps/shots`),
+        ]);
+        logApiCall('/shot-maps/events', performance.now() - t0, eventsRes.status);
+        if (!eventsRes.ok) throw new Error(`HTTP ${eventsRes.status}`);
+        const cov: ShotMapsEventsResponse = await eventsRes.json();
+        let allShots: ShotMapsShot[] = [];
+        if (shotsRes.ok) {
+          const data: ShotMapsShotsResponse = await shotsRes.json();
+          allShots = data.shots ?? [];
+        }
         if (!cancelled) {
-          setCoverage(data);
+          setCoverage(cov);
+          setShots(allShots);
           setError(null);
           setLoading(false);
         }
@@ -41,6 +62,19 @@ export function ShotMapsClient() {
       cancelled = true;
     };
   }, []);
+
+  const stats: Aggregate = useMemo(() => {
+    const totalShots = shots.length;
+    const totalXg = shots.reduce((sum, s) => sum + (s.xg ?? 0), 0);
+    const goals = shots.filter((s) => s.outcome === 'Goal').length;
+    return {
+      totalShots,
+      totalXg,
+      goals,
+      avgXg: totalShots ? totalXg / totalShots : 0,
+      conversion: totalShots ? (goals / totalShots) * 100 : 0,
+    };
+  }, [shots]);
 
   if (loading) {
     return (
@@ -96,36 +130,103 @@ export function ShotMapsClient() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
             <div className="bg-white rounded-lg border border-gray-200 p-4">
-              <p className="text-xs text-gray-400">Matches with events</p>
+              <p className="text-xs text-gray-400">Total shots</p>
               <p className="text-2xl font-bold text-gray-800">
-                {c.matches_with_events.toLocaleString()}
+                {stats.totalShots.toLocaleString()}
               </p>
             </div>
             <div className="bg-white rounded-lg border border-gray-200 p-4">
-              <p className="text-xs text-gray-400">Total events</p>
-              <p className="text-2xl font-bold text-gray-800">{c.total_events.toLocaleString()}</p>
+              <p className="text-xs text-gray-400">Total xG</p>
+              <p className="text-2xl font-bold text-gray-800">{stats.totalXg.toFixed(1)}</p>
             </div>
             <div className="bg-white rounded-lg border border-gray-200 p-4">
-              <p className="text-xs text-gray-400">Shots</p>
-              <p className="text-2xl font-bold text-gray-800">{c.shots.toLocaleString()}</p>
+              <p className="text-xs text-gray-400">Goals</p>
+              <p className="text-2xl font-bold text-gray-800">{stats.goals.toLocaleString()}</p>
+            </div>
+            <div className="bg-white rounded-lg border border-gray-200 p-4">
+              <p className="text-xs text-gray-400">Avg xG / shot</p>
+              <p className="text-2xl font-bold text-gray-800">{stats.avgXg.toFixed(3)}</p>
             </div>
           </div>
 
-          <div className="mb-6">
-            <h2 className="text-lg font-semibold text-gray-800 mb-3">Shot map</h2>
+          <div className="bg-white rounded-lg border border-gray-200 p-4 mb-6">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-lg font-semibold text-gray-800">Shot map</h2>
+              <div className="flex items-center gap-3 text-xs text-gray-500">
+                <span className="flex items-center gap-1">
+                  <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                  Goal
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="inline-block w-2.5 h-2.5 rounded-full bg-slate-400" />
+                  No goal
+                </span>
+              </div>
+            </div>
             <p className="text-sm text-gray-500 mb-4">
-              Select a match to view its shot map (xG per shot). Shot map data is available for
-              matches present in the Shot Maps Open Data files.
+              Every shot from the Shot Maps Open Data files. Circle size scales with xG and colour
+              marks goals. Attacking towards the right goal.
             </p>
-            <p className="text-xs text-gray-400">
-              Note: shot maps are only shown for matches with event data — all other matches display
-              the score-only Dixon–Coles model results.
-            </p>
+            <ShotMapPitch shots={shots} />
           </div>
         </>
       )}
     </div>
+  );
+}
+
+function ShotMapPitch({ shots }: { shots: ShotMapsShot[] }) {
+  const valid = shots.filter(
+    (s): s is ShotMapsShot & { x: number; y: number } => s.x != null && s.y != null,
+  );
+  const maxXg = valid.reduce((m, s) => Math.max(m, s.xg ?? 0), 0) || 1;
+
+  return (
+    <svg
+      viewBox={`-4 -4 ${PITCH_W + 8} ${PITCH_H + 8}`}
+      className="w-full h-auto"
+      role="img"
+      aria-label={`Shot map with ${valid.length} shots`}
+    >
+      <rect x="0" y="0" width={PITCH_W} height={PITCH_H} fill="#f0fdf4" stroke="#16a34a" />
+      {/* halfway line + centre circle */}
+      <line x1={PITCH_W / 2} y1="0" x2={PITCH_W / 2} y2={PITCH_H} stroke="#16a34a" />
+      <circle cx={PITCH_W / 2} cy={PITCH_H / 2} r="9.15" fill="none" stroke="#16a34a" />
+      <circle cx={PITCH_W / 2} cy={PITCH_H / 2} r="0.5" fill="#16a34a" />
+      {/* left penalty + six-yard boxes */}
+      <rect x="0" y="14" width="18" height="52" fill="none" stroke="#16a34a" />
+      <rect x="0" y="24" width="6" height="32" fill="none" stroke="#16a34a" />
+      {/* right penalty + six-yard boxes */}
+      <rect x={PITCH_W - 18} y="14" width="18" height="52" fill="none" stroke="#16a34a" />
+      <rect x={PITCH_W - 6} y="24" width="6" height="32" fill="none" stroke="#16a34a" />
+      {/* goals */}
+      <rect x="-2" y="36" width="2" height="8" fill="none" stroke="#16a34a" />
+      <rect x={PITCH_W} y="36" width="2" height="8" fill="none" stroke="#16a34a" />
+      {valid.map((s, i) => {
+        const isGoal = s.outcome === 'Goal';
+        const radius = 0.8 + ((s.xg ?? 0) / maxXg) * 3.2;
+        return (
+          <circle
+            key={`${s.match_id ?? ''}-${i}`}
+            cx={s.x}
+            cy={s.y}
+            r={radius}
+            fill={isGoal ? '#10b981' : '#94a3b8'}
+            fillOpacity={0.55}
+            stroke={isGoal ? '#047857' : '#64748b'}
+            strokeWidth={0.25}
+          >
+            <title>
+              {`${s.player_name ?? 'Unknown'} (${s.team ?? '—'})`}
+              {s.minute != null ? ` ${s.minute}'` : ''}
+              {s.xg != null ? ` · xG ${s.xg.toFixed(2)}` : ''}
+              {s.outcome ? ` · ${s.outcome}` : ''}
+            </title>
+          </circle>
+        );
+      })}
+    </svg>
   );
 }

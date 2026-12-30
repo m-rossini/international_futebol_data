@@ -5,6 +5,7 @@ import pandas as pd
 from football_stats.stats.analysis.shot_maps import (
     load_events,
     match_has_events,
+    shots_all,
     shots_for_match,
 )
 
@@ -93,6 +94,35 @@ def test_shots_for_match_filters():
     assert all(
         s["player_name"] in ("Messi", "Mbappe") for s in shots
     )  # match_id not in output
+
+
+def test_shots_all_empty():
+    """shots_all returns empty list for empty/missing events."""
+    assert shots_all(pd.DataFrame()) == []
+    assert shots_all(None) == []
+
+
+def test_shots_all_returns_every_shot():
+    """shots_all returns every Shot row across matches, throwing out non-shots."""
+    df = pd.DataFrame(
+        {
+            "match_id": ["m1", "m1", "m2", "m2"],
+            "team": ["Argentina", "Argentina", "France", "France"],
+            "player_name": ["Messi", "Di Maria", "Mbappe", "Giroud"],
+            "type": ["Shot", "Pass", "Shot", "Shot"],
+            "minute": [45, 30, 80, 10],
+            "x": [55.0, 40.0, 70.0, 60.0],
+            "y": [35.0, 25.0, 40.0, 30.0],
+            "xg": [0.45, None, 0.62, 0.3],
+            "body_part": ["Left foot", "Right foot", "Right foot", "Head"],
+            "outcome": ["Saved", None, "Goal", "Blocked"],
+        }
+    )
+    shots = shots_all(df)
+    assert len(shots) == 3
+    assert {s["match_id"] for s in shots} == {"m1", "m2"}
+    assert shots[0]["player_name"] == "Messi"
+    assert shots[2]["player_name"] == "Giroud"
 
 
 def test_match_has_events_empty():
