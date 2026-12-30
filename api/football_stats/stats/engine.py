@@ -425,7 +425,7 @@ class QueryEngine:
         """Return all shot events across every match (aggregate shot map)."""
         logger.debug("ShotMaps all shots requested", extra={"source": "live"})
         events = load_events()
-        shots = shots_all(events)
+        shots = shots_all(events, filters, self._state.squads, self._state.results)
         return {
             "match_id": "all",
             "shots": shots,

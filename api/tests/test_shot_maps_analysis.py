@@ -3,11 +3,13 @@
 import pandas as pd
 
 from football_stats.stats.analysis.shot_maps import (
+    build_match_metadata,
     load_events,
     match_has_events,
     shots_all,
     shots_for_match,
 )
+from football_stats.stats.filters import FilterParams
 
 
 def test_load_events_no_dir(monkeypatch):
@@ -123,6 +125,117 @@ def test_shots_all_returns_every_shot():
     assert {s["match_id"] for s in shots} == {"m1", "m2"}
     assert shots[0]["player_name"] == "Messi"
     assert shots[2]["player_name"] == "Giroud"
+
+
+def _sample_events():
+    return pd.DataFrame(
+        {
+            "match_id": ["m1", "m1", "m1", "m1", "m2", "m2", "m2"],
+            "team": [
+                "Argentina",
+                "France",
+                "Argentina",
+                "France",
+                "Brazil",
+                "England",
+                "Brazil",
+            ],
+            "player_name": ["", "", "Messi", "Mbappe", "Neymar", "Kane", "Neymar"],
+            "type": [
+                "Starting XI",
+                "Starting XI",
+                "Shot",
+                "Shot",
+                "Shot",
+                "Shot",
+                "Pass",
+            ],
+            "minute": [0, 0, 10, 20, 30, 40, 50],
+            "x": [None, None, 100.0, 95.0, 90.0, 88.0, 50.0],
+            "y": [None, None, 40.0, 35.0, 30.0, 25.0, 20.0],
+            "xg": [None, None, 0.5, 0.2, 0.4, 0.1, None],
+            "body_part": [
+                None,
+                None,
+                "Left Foot",
+                "Right Foot",
+                "Right Foot",
+                "Head",
+                None,
+            ],
+            "outcome": [None, None, "Goal", "Saved", "Goal", "Blocked", None],
+        }
+    )
+
+
+def _sample_squads():
+    return pd.DataFrame(
+        {
+            "match_date": ["2022-12-18", "2022-12-18", "2022-12-10", "2022-12-10"],
+            "home_team": ["Argentina", "Argentina", "Brazil", "Brazil"],
+            "away_team": ["France", "France", "England", "England"],
+            "player_name": ["Messi", "Mbappe", "Neymar", "Kane"],
+        }
+    )
+
+
+def _sample_results():
+    return pd.DataFrame(
+        {
+            "date": ["2022-12-18", "2022-12-10"],
+            "home_team": ["Argentina", "Brazil"],
+            "away_team": ["France", "England"],
+            "home_score": [2, 1],
+            "away_score": [1, 0],
+            "tournament": ["FIFA World Cup", "Friendly"],
+            "country": ["Qatar", "England"],
+        }
+    )
+
+
+def test_build_match_metadata_maps_events_to_results():
+    meta = build_match_metadata(_sample_events(), _sample_squads(), _sample_results())
+    assert len(meta) == 2
+    row = meta[meta["match_id"] == "m1"].iloc[0]
+    assert row["tournament"] == "FIFA World Cup"
+    assert row["country"] == "Qatar"
+    assert row["home_team"] == "Argentina"
+
+
+def test_shots_all_applies_filters():
+    events, squads, results = _sample_events(), _sample_squads(), _sample_results()
+
+    assert len(shots_all(events)) == 4
+    assert (
+        len(
+            shots_all(
+                events, FilterParams(tournaments=["FIFA World Cup"]), squads, results
+            )
+        )
+        == 2
+    )
+    assert len(shots_all(events, FilterParams(teams=["Brazil"]), squads, results)) == 2
+    assert (
+        len(shots_all(events, FilterParams(countries=["England"]), squads, results))
+        == 2
+    )
+    assert (
+        len(shots_all(events, FilterParams(date_from="2022-12-15"), squads, results))
+        == 2
+    )
+    assert (
+        len(
+            shots_all(
+                events, FilterParams(confederations=["CONMEBOL"]), squads, results
+            )
+        )
+        == 4
+    )
+
+
+def test_shots_all_filtered_empty_when_no_match_metadata():
+    events = _sample_events()
+    assert shots_all(events, FilterParams(teams=["Brazil"])) == []
 
 
 def test_match_has_events_empty():

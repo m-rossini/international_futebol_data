@@ -6,24 +6,40 @@ export const metadata: Metadata = {
   title: 'Confederation',
 };
 
-async function fetchConfederation(name: string): Promise<{
+const FILTER_KEYS = ['teams', 'tournaments', 'countries', 'date_from', 'date_to'] as const;
+
+function buildFilterQuery(searchParams: Record<string, string | string[] | undefined>): string {
+  const q = new URLSearchParams();
+  for (const key of FILTER_KEYS) {
+    const value = searchParams[key];
+    if (typeof value === 'string' && value) q.set(key, value);
+    else if (Array.isArray(value)) {
+      for (const v of value) {
+        if (v) q.append(key, v);
+      }
+    }
+  }
+  const qs = q.toString();
+  return qs ? `?${qs}` : '';
+}
+
+async function fetchConfederation(
+  name: string,
+  searchParams: Record<string, string | string[] | undefined>,
+): Promise<{
   detail: ConfederationDetail | null;
   matches: MatchItem[];
   error: string | null;
 }> {
+  const base = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7531'}/confederation/${encodeURIComponent(name)}`;
+  const query = buildFilterQuery(searchParams);
   const [dRes, mRes] = await Promise.all([
-    fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7531'}/confederation/${encodeURIComponent(name)}`,
-      {
-        headers: { Accept: 'application/json' },
-      },
-    ),
-    fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:7531'}/confederation/${encodeURIComponent(name)}/matches`,
-      {
-        headers: { Accept: 'application/json' },
-      },
-    ),
+    fetch(`${base}${query}`, {
+      headers: { Accept: 'application/json' },
+    }),
+    fetch(`${base}/matches${query}`, {
+      headers: { Accept: 'application/json' },
+    }),
   ]);
 
   if (!dRes.ok || !mRes.ok) {
@@ -50,9 +66,16 @@ async function fetchConfederation(name: string): Promise<{
   };
 }
 
-export default async function ConfederationPage({ params }: { params: Promise<{ name: string }> }) {
+export default async function ConfederationPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ name: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { name } = await params;
-  const { detail, matches, error } = await fetchConfederation(name);
+  const filters = await searchParams;
+  const { detail, matches, error } = await fetchConfederation(name, filters);
 
   return <ConfederationClient name={name} detail={detail} matches={matches} error={error} />;
 }

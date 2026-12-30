@@ -1,9 +1,26 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { ShotMapsClient } from '@/app/shot-maps/shot-maps-client';
 
+let mockSearchParams = new URLSearchParams('');
+
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => mockSearchParams,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => '/shot-maps',
+}));
+
+const mockFilterOptions = { teams: [], tournaments: [], countries: [], confederations: [] };
+
 function mockFetch() {
   globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+    if (url.includes('/filters')) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(mockFilterOptions),
+      });
+    }
     if (url.includes('/shot-maps/events')) {
       return Promise.resolve({
         ok: true,
@@ -51,6 +68,10 @@ function mockFetch() {
 }
 
 describe('ShotMapsClient', () => {
+  beforeEach(() => {
+    mockSearchParams = new URLSearchParams('');
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -69,14 +90,48 @@ describe('ShotMapsClient', () => {
     expect(screen.getByText('0.8')).toBeInTheDocument(); // 0.5 + 0.25 rounded to 1 decimal
     expect(screen.getByText('Avg xG / shot')).toBeInTheDocument();
 
-    // Pitch SVG with one titled shot marker per shot
+    // Pitch SVG with one titled shot marker per shot and a goal direction arrow
     const svg = screen.getByRole('img', { name: /shot map with 2 shots/i });
     expect(svg).toBeInTheDocument();
     expect(svg.querySelectorAll('circle title')).toHaveLength(2);
+    expect(screen.getByText('Attacking direction')).toBeInTheDocument();
+    expect(screen.getByTestId('goal-direction-arrow')).toHaveAttribute(
+      'marker-end',
+      'url(#goal-direction-arrow)',
+    );
+  });
+
+  it('forwards URL filters to the shots request', async () => {
+    mockSearchParams = new URLSearchParams(
+      'teams=Brazil&tournaments=FIFA+World+Cup&countries=Qatar&date_from=2022-01-01',
+    );
+    mockFetch();
+    render(<ShotMapsClient />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Shot map')).toBeInTheDocument();
+    });
+
+    const shotsCall = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls
+      .map((args) => String(args[0]))
+      .find((url) => url.includes('/shot-maps/shots'));
+    expect(shotsCall).toBeDefined();
+    const parsed = new URL(shotsCall!, 'http://localhost');
+    expect(parsed.searchParams.get('teams')).toBe('Brazil');
+    expect(parsed.searchParams.get('tournaments')).toBe('FIFA World Cup');
+    expect(parsed.searchParams.get('countries')).toBe('Qatar');
+    expect(parsed.searchParams.get('date_from')).toBe('2022-01-01');
   });
 
   it('shows the no-data notice when there are no events', async () => {
     globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/filters')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(mockFilterOptions),
+        });
+      }
       if (url.includes('/shot-maps/events')) {
         return Promise.resolve({
           ok: true,
