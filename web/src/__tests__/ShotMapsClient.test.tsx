@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { ShotMapsClient } from '@/app/shot-maps/shot-maps-client';
 
 let mockSearchParams = new URLSearchParams('');
@@ -99,6 +99,30 @@ describe('ShotMapsClient', () => {
       'marker-end',
       'url(#goal-direction-arrow)',
     );
+  });
+
+  it('toggles goals and attempts on the shot map', async () => {
+    mockFetch();
+    render(<ShotMapsClient />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Shot map')).toBeInTheDocument();
+    });
+
+    const goalToggle = screen.getByRole('checkbox', { name: 'Goal' });
+    const attemptToggle = screen.getByRole('checkbox', { name: 'No goal' });
+    expect(goalToggle).toBeChecked();
+    expect(attemptToggle).toBeChecked();
+
+    fireEvent.click(goalToggle);
+    expect(
+      screen.getByRole('img', { name: /shot map with 1 shots/i }).querySelectorAll('circle title'),
+    ).toHaveLength(1);
+
+    fireEvent.click(attemptToggle);
+    expect(
+      screen.getByRole('img', { name: /shot map with 0 shots/i }).querySelectorAll('circle title'),
+    ).toHaveLength(0);
   });
 
   it('forwards URL filters to the shots request', async () => {
