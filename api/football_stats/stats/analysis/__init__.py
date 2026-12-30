@@ -59,7 +59,7 @@ from .city import (
 
 from .players import build_player_detail, build_players
 from .squads import squad_info, squads_list
-from .shot_maps import load_events, shots_for_match, match_has_events
+from .shot_maps import load_events, shots_for_match, shots_all, match_has_events
 
 from .country import (
     countries_list,
@@ -127,6 +127,7 @@ __all__ = [
     "yearly_matches",
     "load_events",
     "shots_for_match",
+    "shots_all",
     "match_has_events",
 ]
 

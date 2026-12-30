@@ -38,6 +38,7 @@ from .analysis import (
     squad_info,
     load_events,
     shots_for_match,
+    shots_all,
     match_has_events,
     yearly_overview,
     yearly_matches,
@@ -416,6 +417,17 @@ class QueryEngine:
         shots = shots_for_match(events, match_id)
         return {
             "match_id": match_id,
+            "shots": shots,
+            "total_shots": len(shots),
+        }
+
+    def shot_maps_all_shots(self, filters: Optional[FilterParams] = None) -> dict:
+        """Return all shot events across every match (aggregate shot map)."""
+        logger.debug("ShotMaps all shots requested", extra={"source": "live"})
+        events = load_events()
+        shots = shots_all(events)
+        return {
+            "match_id": "all",
             "shots": shots,
             "total_shots": len(shots),
         }
