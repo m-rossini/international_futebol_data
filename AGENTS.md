@@ -149,7 +149,9 @@ Do not:
 - Disable tests to make builds pass.
 - Never Fix Tests by Changing production code, ALWAYS give the options and I decide which one to take
 - Never implement without asking me before
-- NEVER DOWNLOAD SOFTWARE
+- NEVER DOWNLOAD SOFTWARE. If anything needs to be downloaded or installed,
+  I ask you first, we discuss it, and I proceed only with your explicit
+  permission.
 - NEVER PUSH TO VPS, EVEN WHEN I ASK. NEVER.
 - NEVER ACCESS FILES OUTSIDE THE BOUNDARIES OF CURRENT DIRECTORY.
 - NEVER DELETE FILES
