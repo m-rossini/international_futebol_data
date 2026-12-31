@@ -117,6 +117,10 @@ function ShotMapsContent({
   shots: ShotMapsShot[];
   stats: Aggregate;
 }) {
+  const [showGoals, setShowGoals] = useState(true);
+  const [showAttempts, setShowAttempts] = useState(true);
+  const visibleShots = shots.filter((s) => (s.outcome === 'Goal' ? showGoals : showAttempts));
+
   return (
     <>
       <div className="mb-6">
@@ -172,21 +176,31 @@ function ShotMapsContent({
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg font-semibold text-gray-800">Shot map</h2>
               <div className="flex items-center gap-3 text-xs text-gray-500">
-                <span className="flex items-center gap-1">
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showGoals}
+                    onChange={(e) => setShowGoals(e.target.checked)}
+                  />
                   <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500" />
                   Goal
-                </span>
-                <span className="flex items-center gap-1">
+                </label>
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showAttempts}
+                    onChange={(e) => setShowAttempts(e.target.checked)}
+                  />
                   <span className="inline-block w-2.5 h-2.5 rounded-full bg-slate-400" />
                   No goal
-                </span>
+                </label>
               </div>
             </div>
             <p className="text-sm text-gray-500 mb-4">
               Shots from the Shot Maps Open Data files. Circle size scales with xG and colour marks
               goals. Attacking towards the right goal.
             </p>
-            <ShotMapPitch shots={shots} />
+            <ShotMapPitch shots={visibleShots} />
           </div>
         </>
       )}
